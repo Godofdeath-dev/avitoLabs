@@ -2,8 +2,8 @@ package push
 
 import (
 	"context"
-	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/push/v1"
-	"github.com/Godofdeath-dev/avitoLabs/internal/model"
+	"time"
+
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -14,7 +14,9 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
-	"time"
+
+	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/push/v1"
+	"github.com/Godofdeath-dev/avitoLabs/internal/model"
 )
 
 type GRPCGateway struct {
@@ -37,6 +39,7 @@ func NewGRPC(addr string, timeout time.Duration, tracer trace.Tracer, options ..
 	}
 	return &GRPCGateway{conn: conn, client: pb.NewPushServiceClient(conn), timeout: timeout, tracer: tracer, duration: duration}, nil
 }
+
 func (g *GRPCGateway) RequestPosition(ctx context.Context, t model.StaleTrip) error {
 	ctx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()

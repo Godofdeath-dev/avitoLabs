@@ -183,3 +183,81 @@ HTTP-вызов Push Service — дочерний спан обработки з
 
 План: [docs/lab3/plan.md](docs/lab3/plan.md).
 Результаты проверок и скриншот нагрузки: [docs/lab3/verification.md](docs/lab3/verification.md).
+
+## Лаба 4: gRPC и Kafka
+
+Окружение: environment.toml для лабы 4, релизный tripgoctl с Push Service.
+Поднять через tripgoctl environment start, затем tripgoctl connect и make migrate.
+Адреса БД, Push и брокера взять из сгенерированного .env. Запуск - make run.
+
+GRPC_ADDR по умолчанию :9091. Методы: CreateTrip, GetTrip, FinishTrip,
+AddPosition, ListPositions, WatchTripPositions. HTTP продолжает работать;
+оба транспорта вызывают одни usecase. Health и reflection включены.
+ListPositions возвращает полный маршрут; поля from/to/limit пока не поддерживаются.
+
+| Ошибка | gRPC |
+|---|---|
+| Валидация | INVALID_ARGUMENT |
+| Нет поездки | NOT_FOUND |
+| Поездка завершена | FAILED_PRECONDITION |
+| Водитель занят | ALREADY_EXISTS |
+| Остальные | INTERNAL |
+
+Push по умолчанию использует gRPC: PUSH_TRANSPORT=grpc и PUSH_GRPC_ADDR.
+Старый HTTP-клиент доступен через PUSH_TRANSPORT=http и PUSH_HTTP_URL.
+PUSH_REQUEST_TIMEOUT ограничивает каждый вызов. Соединение создаётся один раз.
+UNAVAILABLE, DEADLINE_EXCEEDED и RESOURCE_EXHAUSTED видны в rpc.client.duration
+по rpc.grpc.status_code и в логах ошибок воркеров.
+
+Proto лежат в contracts/proto, результат - internal/generated.
+Нужен protoc в PATH; плагины закреплены в go.mod как Go tools.
+make generate запускает protoc, OpenAPI и mockgen. В PowerShell proto можно
+сгенерировать так (из корня проекта):
+
+~~~powershell
+$goPlugin = go tool -n protoc-gen-go
+$grpcPlugin = go tool -n protoc-gen-go-grpc
+protoc --plugin=protoc-gen-go=$goPlugin --plugin=protoc-gen-go-grpc=$grpcPlugin --go_out=internal/generated --go_opt=paths=source_relative --go-grpc_out=internal/generated --go-grpc_opt=paths=source_relative -I contracts/proto contracts/proto/trip/v1/trip_service.proto contracts/proto/push/v1/push.proto
+~~~
+
+| Топик | Ключ | Содержимое |
+|---|---|---|
+| trip.events.v1 | trip_id | trip.completed, JSON |
+| trip.commands.v1 | driver_id | CreateTripCommand, JSON |
+| trip.commands.v1.dlq | исходный ключ | исходное тело команды |
+
+Имена топиков задаются TRIP_EVENTS_TOPIC, TRIP_COMMANDS_TOPIC, TRIP_COMMANDS_DLQ_TOPIC.
+BROKER_BROKERS - адреса через запятую, BROKER_TIMEOUT=3s - таймаут обработки сообщения
+и публикации. CONSUMER_GROUP=trip-service, CONSUMER_WORKERS=4 - максимум параллельно
+обрабатываемых партиций. Внутри партиции сообщения идут последовательно.
+
+Событие публикуется после commit завершения поездки. Заголовки: event_type,
+event_id, content-type. При ошибке публикации поездка остаётся завершённой,
+клиент получает успех. Событие теряется при сбое между commit и отправкой
+или при ошибке брокера. Outbox в этой лабе нет.
+
+Для команд: JSON -> проверка -> транзакция создания поездки и processed_commands
+-> ручной commit offset. Повторный command_id пропускается. Блокировка command_id
+сериализует одновременные повторы. Все изменения откатываются вместе.
+При ошибке обработки отправляется DLQ, затем коммитится offset.
+Если сама DLQ или commit недоступны, offset не продвигается: сообщение может
+прийти повторно. Повторное выполнение успешной команды безопасно за счёт inbox.
+
+DLQ-заголовки: dlq.reason, dlq.error, dlq.original_topic,
+dlq.original_partition, dlq.original_offset, dlq.occurred_at.
+Исходные заголовки сохраняются; traceparent/tracestate передают контекст текущего
+publish. Producer создаёт publish-спан, consumer продолжает его consume-спаном.
+В gRPC контекст передаётся через metadata W3C TraceContext.
+
+Метрики: rpc.server.duration, rpc.client.duration, messaging.publish.duration,
+tripgo.events.published, tripgo.commands.consumed, tripgo.consumer.lag.
+
+WatchTripPositions получает новые точки после commit, включая точки из HTTP.
+У каждого подписчика свой буфер POSITION_SUBSCRIBER_BUFFER=16.
+Переполнение закрывает медленный поток с RESOURCE_EXHAUSTED. Finish закрывает
+потоки поездки, остановка сервиса - все потоки. История остаётся в ListPositions.
+
+Проверки: make generate, make lint, make test.
+Интеграционный тест брокера требует DATABASE_URL и BROKER_BROKERS из .env;
+создаёт свои топики и удаляет только свои данные. Проверяет команду, дубль,
+битое сообщение в DLQ и следующую команду.

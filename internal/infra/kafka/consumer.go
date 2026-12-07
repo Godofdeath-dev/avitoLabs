@@ -3,34 +3,45 @@ package kafka
 import (
 	"context"
 	"fmt"
-	"github.com/twmb/franz-go/pkg/kgo"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/metric"
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/twmb/franz-go/pkg/kgo"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 )
 
-type Handler func(context.Context, Message) error
-type Consumer struct {
-	client        *kgo.Client
-	handler       Handler
-	logger        *slog.Logger
-	workers       int
-	timeout       time.Duration
-	cancel, force context.CancelFunc
-	done          chan struct{}
-	mu            sync.Mutex
-	lag           map[int32]int64
-	unregister    metric.Registration
-}
+type (
+	Handler  func(context.Context, Message) error
+	Consumer struct {
+		client        *kgo.Client
+		handler       Handler
+		logger        *slog.Logger
+		workers       int
+		timeout       time.Duration
+		cancel, force context.CancelFunc
+		done          chan struct{}
+		mu            sync.Mutex
+		lag           map[int32]int64
+		unregister    metric.Registration
+	}
+)
 
 func NewConsumer(brokers []string, topic, group string, workers int, timeout time.Duration, handler Handler, logger *slog.Logger) (*Consumer, error) {
 	if workers < 1 {
 		return nil, fmt.Errorf("consumer workers must be positive")
 	}
 	c := &Consumer{handler: handler, logger: logger, workers: workers, timeout: timeout, done: make(chan struct{}), lag: make(map[int32]int64)}
-	client, err := kgo.NewClient(kgo.SeedBrokers(brokers...), kgo.ConsumerGroup(group), kgo.ConsumeTopics(topic), kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll())
+	client, err := kgo.NewClient(kgo.SeedBrokers(brokers...), kgo.ConsumerGroup(group), kgo.ConsumeTopics(topic), kgo.DisableAutoCommit(), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()), kgo.BlockRebalanceOnPoll(), kgo.OnPartitionsRevoked(func(_ context.Context, _ *kgo.Client, partitions map[string][]int32) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for _, ids := range partitions {
+			for _, id := range ids {
+				delete(c.lag, id)
+			}
+		}
+	}))
 	if err != nil {
 		return nil, err
 	}
@@ -69,6 +80,7 @@ func (c *Consumer) Start(ctx context.Context) {
 	c.force = force
 	go c.run(pollCtx, workCtx)
 }
+
 func (c *Consumer) run(pollCtx, workCtx context.Context) {
 	defer close(c.done)
 	c.logger.Info("trip commands consumer started")
@@ -93,6 +105,7 @@ func (c *Consumer) run(pollCtx, workCtx context.Context) {
 		_ = c.unregister.Unregister()
 	}()
 	for pollCtx.Err() == nil {
+		// Один poll ограничивает объём очередной порции, воркеры разбирают разные партиции.
 		fetches := c.client.PollRecords(pollCtx, 100)
 		for _, err := range fetches.Errors() {
 			if pollCtx.Err() == nil {
@@ -114,6 +127,7 @@ func (c *Consumer) run(pollCtx, workCtx context.Context) {
 		c.client.AllowRebalance()
 	}
 }
+
 func (c *Consumer) process(ctx context.Context, p kgo.FetchTopicPartition) {
 	for _, record := range p.Records {
 		if ctx.Err() != nil {
@@ -126,6 +140,7 @@ func (c *Consumer) process(ctx context.Context, p kgo.FetchTopicPartition) {
 		callCtx, cancel := context.WithTimeout(ctx, c.timeout)
 		err := c.handler(callCtx, message)
 		if err == nil {
+			// Подтверждаем только обработанное сообщение или успешно записанную DLQ.
 			err = c.client.CommitRecords(callCtx, record)
 		}
 		cancel()
@@ -139,6 +154,7 @@ func (c *Consumer) process(ctx context.Context, p kgo.FetchTopicPartition) {
 		c.mu.Unlock()
 	}
 }
+
 func (c *Consumer) Stop(ctx context.Context) error {
 	c.cancel()
 	select {

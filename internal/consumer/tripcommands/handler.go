@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+
 	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
 	"github.com/Godofdeath-dev/avitoLabs/internal/model"
-	"github.com/google/uuid"
-	"time"
 )
 
 //go:generate go tool mockgen -source handler.go -destination mocks_test.go -package tripcommands_test

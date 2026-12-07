@@ -29,7 +29,7 @@ func (h *Handler) Handle(ctx context.Context, r *pb.ListPositionsRequest) (*pb.L
 	}
 	items, err := h.uc.Execute(ctx, id)
 	if err != nil {
-		return nil, transport.Error(err)
+		return nil, transport.Error(ctx, err)
 	}
 	out := &pb.ListPositionsResponse{Positions: make([]*pb.Position, 0, len(items))}
 	for i := range items {

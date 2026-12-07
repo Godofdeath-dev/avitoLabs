@@ -4,16 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
-	"github.com/Godofdeath-dev/avitoLabs/internal/gateway/tripevents"
-	"github.com/Godofdeath-dev/avitoLabs/internal/infra/kafka"
-	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
-	"go.uber.org/mock/gomock"
 	"io"
 	"log/slog"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
+
+	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
+	"github.com/Godofdeath-dev/avitoLabs/internal/gateway/tripevents"
+	"github.com/Godofdeath-dev/avitoLabs/internal/infra/kafka"
 )
 
 func TestCompletedEvent(t *testing.T) {
@@ -45,6 +47,7 @@ func TestCompletedEvent(t *testing.T) {
 		})
 	}
 }
+
 func publishErrName(err error) string {
 	if err != nil {
 		return "error"

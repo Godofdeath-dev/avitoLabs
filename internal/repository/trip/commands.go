@@ -3,10 +3,12 @@ package trip
 import (
 	"context"
 	"errors"
-	"github.com/Godofdeath-dev/avitoLabs/internal/infra/postgres/transaction"
+
 	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Godofdeath-dev/avitoLabs/internal/infra/postgres/transaction"
 )
 
 // Блокировка на command_id различает конкурентный дубль и занятого водителя.
@@ -20,6 +22,7 @@ func (r *Repository) LockCommand(ctx context.Context, id uuid.UUID) error {
 	_, err = transaction.GetExecutor(ctx, r.pool).Exec(ctx, query, args...)
 	return err
 }
+
 func (r *Repository) CommandProcessed(ctx context.Context, id uuid.UUID) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.queryTimeout)
 	defer cancel()
@@ -34,6 +37,7 @@ func (r *Repository) CommandProcessed(ctx context.Context, id uuid.UUID) (bool, 
 	}
 	return err == nil, err
 }
+
 func (r *Repository) SaveCommand(ctx context.Context, commandID, tripID uuid.UUID) error {
 	ctx, cancel := context.WithTimeout(ctx, r.queryTimeout)
 	defer cancel()

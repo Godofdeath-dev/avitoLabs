@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
@@ -20,6 +21,7 @@ type getter interface {
 type stream interface {
 	Context() context.Context
 	Send(*pb.Position) error
+	SendHeader(metadata.MD) error
 }
 type Handler struct {
 	get getter
@@ -39,10 +41,13 @@ func (h *Handler) Handle(r *pb.WatchTripPositionsRequest, s stream) error {
 	defer subscription.Close()
 	item, err := h.get.Execute(s.Context(), id)
 	if err != nil {
-		return transport.Error(err)
+		return transport.Error(s.Context(), err)
 	}
 	if item.Status == trip.StatusCompleted {
 		return nil
+	}
+	if err := s.SendHeader(metadata.Pairs("subscription", "ready")); err != nil {
+		return err
 	}
 	sendCtx, cancel := context.WithCancel(s.Context())
 	defer cancel()

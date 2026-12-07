@@ -17,6 +17,7 @@ import (
 	tripv1 "github.com/Godofdeath-dev/avitoLabs/internal/generated/trip/v1"
 	uuid "github.com/google/uuid"
 	gomock "go.uber.org/mock/gomock"
+	metadata "google.golang.org/grpc/metadata"
 )
 
 // Mockgetter is a mock of getter interface.
@@ -108,4 +109,18 @@ func (m *Mockstream) Send(arg0 *tripv1.Position) error {
 func (mr *MockstreamMockRecorder) Send(arg0 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Send", reflect.TypeOf((*Mockstream)(nil).Send), arg0)
+}
+
+// SendHeader mocks base method.
+func (m *Mockstream) SendHeader(arg0 metadata.MD) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SendHeader", arg0)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SendHeader indicates an expected call of SendHeader.
+func (mr *MockstreamMockRecorder) SendHeader(arg0 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SendHeader", reflect.TypeOf((*Mockstream)(nil).SendHeader), arg0)
 }

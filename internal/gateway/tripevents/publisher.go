@@ -3,14 +3,16 @@ package tripevents
 import (
 	"context"
 	"encoding/json"
-	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
-	"github.com/Godofdeath-dev/avitoLabs/internal/infra/kafka"
+	"log/slog"
+	"time"
+
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
-	"log/slog"
-	"time"
+
+	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
+	"github.com/Godofdeath-dev/avitoLabs/internal/infra/kafka"
 )
 
 //go:generate go tool mockgen -source publisher.go -destination mocks_test.go -package tripevents_test
@@ -42,6 +44,7 @@ func New(b broker, topic string, logger *slog.Logger) (*Publisher, error) {
 	}
 	return &Publisher{broker: b, topic: topic, logger: logger, published: counter}, nil
 }
+
 func (p *Publisher) Completed(ctx context.Context, t *trip.Trip) {
 	event := CompletedEvent{EventID: uuid.NewString(), EventType: "trip.completed", TripID: t.ID, UserID: t.UserID, DriverID: t.DriverID, Price: t.Price, StartedAt: t.StartedAt.UTC(), FinishedAt: t.FinishedAt.UTC(), OccurredAt: time.Now().UTC()}
 	body, err := json.Marshal(event)

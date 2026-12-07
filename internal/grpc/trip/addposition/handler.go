@@ -32,5 +32,5 @@ func (h *Handler) Handle(ctx context.Context, r *pb.AddPositionRequest) (*pb.Pos
 		return nil, status.Error(codes.InvalidArgument, "invalid recorded_at")
 	}
 	item, err := h.uc.Execute(ctx, model.SavePositionInput{TripID: id, Coordinates: coords, RecordedAt: r.GetRecordedAt().AsTime()})
-	return transport.Position(item), transport.Error(err)
+	return transport.Position(item), transport.Error(ctx, err)
 }

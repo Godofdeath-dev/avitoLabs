@@ -1,7 +1,9 @@
 package transport
 
 import (
+	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,7 +15,7 @@ import (
 	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/trip/v1"
 )
 
-func Error(err error) error {
+func Error(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -28,13 +30,14 @@ func Error(err error) error {
 	case errors.Is(err, trip.ErrDriverBusy):
 		return status.Error(codes.AlreadyExists, "driver busy")
 	default:
+		slog.ErrorContext(ctx, "gRPC operation failed", "error", err)
 		return status.Error(codes.Internal, "internal error")
 	}
 }
 
 func ID(s string) (uuid.UUID, error) {
 	id, err := uuid.Parse(s)
-	if err != nil || id == uuid.Nil {
+	if err != nil {
 		return uuid.Nil, status.Error(codes.InvalidArgument, "invalid UUID")
 	}
 	return id, nil

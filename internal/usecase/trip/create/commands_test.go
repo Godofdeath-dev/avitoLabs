@@ -3,12 +3,14 @@ package create_test
 import (
 	"context"
 	"errors"
-	"github.com/Godofdeath-dev/avitoLabs/internal/model"
-	"github.com/Godofdeath-dev/avitoLabs/internal/usecase/trip/create"
+	"testing"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
-	"testing"
+
+	"github.com/Godofdeath-dev/avitoLabs/internal/model"
+	"github.com/Godofdeath-dev/avitoLabs/internal/usecase/trip/create"
 )
 
 func TestCommandTransaction(t *testing.T) {

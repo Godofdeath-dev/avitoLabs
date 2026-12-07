@@ -3,14 +3,16 @@ package tripcommands_test
 import (
 	"context"
 	"errors"
-	"github.com/Godofdeath-dev/avitoLabs/internal/consumer/tripcommands"
-	"github.com/Godofdeath-dev/avitoLabs/internal/infra/kafka"
-	"github.com/stretchr/testify/require"
-	"go.uber.org/mock/gomock"
 	"io"
 	"log/slog"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
+
+	"github.com/Godofdeath-dev/avitoLabs/internal/consumer/tripcommands"
+	"github.com/Godofdeath-dev/avitoLabs/internal/infra/kafka"
 )
 
 func TestDLQAndNextMessage(t *testing.T) {
@@ -38,6 +40,7 @@ func TestDLQAndNextMessage(t *testing.T) {
 	bad.Value = []byte("valid")
 	require.NoError(t, processor.Process(context.Background(), bad))
 }
+
 func TestDLQFailureDoesNotAcknowledge(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	handler := NewMockcommandHandler(ctrl)

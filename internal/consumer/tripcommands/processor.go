@@ -2,16 +2,18 @@ package tripcommands
 
 import (
 	"context"
-	"github.com/Godofdeath-dev/avitoLabs/internal/infra/kafka"
+	"log/slog"
+	"strconv"
+	"time"
+
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
-	"log/slog"
-	"strconv"
-	"time"
+
+	"github.com/Godofdeath-dev/avitoLabs/internal/infra/kafka"
 )
 
 //go:generate go tool mockgen -source processor.go -destination processor_mocks_test.go -package tripcommands_test
@@ -36,6 +38,7 @@ func NewProcessor(handler commandHandler, publisher publisher, dlq string, logge
 	}
 	return &Processor{handler: handler, publisher: publisher, dlq: dlq, logger: logger, consumed: counter}, nil
 }
+
 func (p *Processor) Process(ctx context.Context, msg kafka.Message) error {
 	ctx = otel.GetTextMapPropagator().Extract(ctx, propagation.MapCarrier(msg.Headers))
 	ctx, span := otel.Tracer("trip-service").Start(ctx, "consume", trace.WithSpanKind(trace.SpanKindConsumer), trace.WithAttributes(attribute.String("messaging.destination.name", msg.Topic)))

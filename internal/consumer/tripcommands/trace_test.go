@@ -2,17 +2,19 @@ package tripcommands_test
 
 import (
 	"context"
-	"github.com/Godofdeath-dev/avitoLabs/internal/consumer/tripcommands"
-	"github.com/Godofdeath-dev/avitoLabs/internal/infra/kafka"
+	"io"
+	"log/slog"
+	"testing"
+
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.uber.org/mock/gomock"
-	"io"
-	"log/slog"
-	"testing"
+
+	"github.com/Godofdeath-dev/avitoLabs/internal/consumer/tripcommands"
+	"github.com/Godofdeath-dev/avitoLabs/internal/infra/kafka"
 )
 
 func TestConsumeContinuesPublishTrace(t *testing.T) {

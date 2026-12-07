@@ -2,6 +2,8 @@ package kafka
 
 import (
 	"context"
+	"time"
+
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -9,7 +11,6 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
-	"time"
 )
 
 type Message struct {
@@ -36,6 +37,7 @@ func NewProducer(brokers []string, timeout time.Duration) (*Producer, error) {
 	}
 	return &Producer{client: client, timeout: timeout, duration: duration}, nil
 }
+
 func (p *Producer) Publish(ctx context.Context, msg Message) error {
 	ctx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()

@@ -2,8 +2,10 @@ package create
 
 import (
 	"context"
-	"github.com/Godofdeath-dev/avitoLabs/internal/model"
+
 	"github.com/google/uuid"
+
+	"github.com/Godofdeath-dev/avitoLabs/internal/model"
 )
 
 //go:generate go tool mockgen -source commands.go -destination commands_mocks_test.go -package create_test

@@ -2,9 +2,10 @@ package push_test
 
 import (
 	"context"
-	"github.com/Godofdeath-dev/avitoLabs/internal/gateway/push"
-	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/push/v1"
-	"github.com/Godofdeath-dev/avitoLabs/internal/model"
+	"net"
+	"testing"
+	"time"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
@@ -12,9 +13,10 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
-	"net"
-	"testing"
-	"time"
+
+	"github.com/Godofdeath-dev/avitoLabs/internal/gateway/push"
+	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/push/v1"
+	"github.com/Godofdeath-dev/avitoLabs/internal/model"
 )
 
 type pushServer struct {
@@ -30,6 +32,7 @@ func (s *pushServer) SendPush(_ context.Context, r *pb.SendPushRequest) (*pb.Sen
 	}
 	return &pb.SendPushResponse{}, nil
 }
+
 func TestGRPCGateway(t *testing.T) {
 	for _, code := range []codes.Code{codes.OK, codes.Unavailable, codes.DeadlineExceeded, codes.ResourceExhausted} {
 		t.Run(code.String(), func(t *testing.T) {

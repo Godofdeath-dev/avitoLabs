@@ -34,5 +34,5 @@ func (h *Handler) Handle(ctx context.Context, r *pb.CreateTripRequest) (*pb.Trip
 		return nil, err
 	}
 	item, err := h.uc.Execute(ctx, model.CreateTripInput{UserID: user, DriverID: driver, Price: r.GetPrice(), StartPoint: start, EndPoint: end})
-	return transport.Trip(item), transport.Error(err)
+	return transport.Trip(item), transport.Error(ctx, err)
 }

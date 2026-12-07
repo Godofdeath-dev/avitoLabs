@@ -3,9 +3,10 @@ package create
 import (
 	"context"
 	"fmt"
-	"github.com/google/uuid"
 	"log/slog"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
 	"github.com/Godofdeath-dev/avitoLabs/internal/model"

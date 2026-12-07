@@ -30,8 +30,13 @@ func receiveResult(t *testing.T, done <-chan error) error {
 	}
 }
 
+const (
+	cancelMode = "cancel"
+	slowMode   = "slow"
+)
+
 func TestWatchLifecycle(t *testing.T) {
-	for _, mode := range []string{"finish", "cancel", "shutdown", "slow"} {
+	for _, mode := range []string{"finish", cancelMode, "shutdown", slowMode} {
 		t.Run(mode, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			get := NewMockgetter(ctrl)
@@ -47,6 +52,7 @@ func TestWatchLifecycle(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			stream.EXPECT().Context().Return(ctx).AnyTimes()
+			stream.EXPECT().SendHeader(gomock.Any()).Return(nil)
 			sent := make(chan struct{})
 			release := make(chan struct{})
 			senderDone := make(chan struct{})
@@ -54,7 +60,7 @@ func TestWatchLifecycle(t *testing.T) {
 				defer close(senderDone)
 				require.Equal(t, id.String(), point.TripId)
 				close(sent)
-				if mode == "slow" {
+				if mode == slowMode {
 					<-release
 				}
 				return nil
@@ -69,21 +75,22 @@ func TestWatchLifecycle(t *testing.T) {
 			switch mode {
 			case "finish":
 				hub.Finish(id)
-			case "cancel":
+			case cancelMode:
 				cancel()
 			case "shutdown":
 				hub.Close()
-			case "slow":
+			case slowMode:
 				hub.Publish(&trip.Position{TripID: id, ID: 2})
 				hub.Publish(&trip.Position{TripID: id, ID: 3})
 			}
 			err := receiveResult(t, done)
-			if mode == "slow" {
+			switch mode {
+			case slowMode:
 				require.Equal(t, codes.ResourceExhausted, status.Code(err))
 				close(release)
-			} else if mode == "cancel" {
+			case cancelMode:
 				require.Equal(t, codes.Canceled, status.Code(err))
-			} else {
+			default:
 				require.NoError(t, err)
 			}
 			<-senderDone

@@ -23,5 +23,5 @@ func (h *Handler) Handle(ctx context.Context, r *pb.GetTripRequest) (*pb.Trip, e
 		return nil, err
 	}
 	item, err := h.uc.Execute(ctx, id)
-	return transport.Trip(item), transport.Error(err)
+	return transport.Trip(item), transport.Error(ctx, err)
 }
