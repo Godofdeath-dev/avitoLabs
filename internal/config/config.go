@@ -4,10 +4,14 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
 type Config struct {
+	BrokerBrokers         []string
+	BrokerTimeout         time.Duration
+	TripEventsTopic       string
 	PushTransport         string
 	PushGRPCAddr          string
 	GRPCAddr              string
@@ -111,6 +115,12 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("invalid DATABASE_MIN_CONNS / DATABASE_MAX_CONNS")
 	}
 	if err := cfg.loadPositions(); err != nil {
+		return nil, err
+	}
+	cfg.BrokerBrokers = strings.Split(getEnvOrDefault("BROKER_BROKERS", "localhost:9092"), ",")
+	cfg.TripEventsTopic = getEnvOrDefault("TRIP_EVENTS_TOPIC", "trip.events.v1")
+	cfg.BrokerTimeout, err = getDurationOrDefault("BROKER_TIMEOUT", time.Second*3)
+	if err != nil {
 		return nil, err
 	}
 	return cfg, nil

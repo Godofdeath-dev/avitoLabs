@@ -11,6 +11,7 @@ import (
 )
 
 type Usecase struct {
+	completed func(context.Context, *trip.Trip)
 	repo      tripRepository
 	txManager txManager
 	metrics   metrics
@@ -24,6 +25,12 @@ func New(repo tripRepository, tx txManager, m metrics, l *slog.Logger) *Usecase 
 		metrics:   m,
 		logger:    l,
 	}
+}
+
+// WithCompleted подключает действия после успешного commit.
+func (u *Usecase) WithCompleted(fn func(context.Context, *trip.Trip)) *Usecase {
+	u.completed = fn
+	return u
 }
 
 func (u *Usecase) Execute(ctx context.Context, id uuid.UUID) (*trip.Trip, error) {
@@ -57,6 +64,9 @@ func (u *Usecase) Execute(ctx context.Context, id uuid.UUID) (*trip.Trip, error)
 	}
 	if u.logger != nil {
 		u.logger.InfoContext(ctx, "trip completed", slog.String("trip_id", currentTrip.ID.String()))
+	}
+	if u.completed != nil {
+		u.completed(ctx, currentTrip)
 	}
 	return currentTrip, nil
 }

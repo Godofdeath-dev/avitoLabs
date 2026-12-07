@@ -27,6 +27,7 @@ import (
 
 	"github.com/Godofdeath-dev/avitoLabs/internal/config"
 	pushgateway "github.com/Godofdeath-dev/avitoLabs/internal/gateway/push"
+	"github.com/Godofdeath-dev/avitoLabs/internal/gateway/tripevents"
 	httphealth "github.com/Godofdeath-dev/avitoLabs/internal/http/health"
 	"github.com/Godofdeath-dev/avitoLabs/internal/http/middleware"
 	createhttp "github.com/Godofdeath-dev/avitoLabs/internal/http/trip/create"
@@ -34,6 +35,7 @@ import (
 	gethttp "github.com/Godofdeath-dev/avitoLabs/internal/http/trip/get"
 	listpositionshttp "github.com/Godofdeath-dev/avitoLabs/internal/http/trip/positions/list"
 	savepositionhttp "github.com/Godofdeath-dev/avitoLabs/internal/http/trip/positions/save"
+	"github.com/Godofdeath-dev/avitoLabs/internal/infra/kafka"
 	"github.com/Godofdeath-dev/avitoLabs/internal/infra/postgres"
 	"github.com/Godofdeath-dev/avitoLabs/internal/infra/postgres/transaction"
 	"github.com/Godofdeath-dev/avitoLabs/internal/infra/telemetry"
@@ -48,6 +50,7 @@ import (
 )
 
 type Container struct {
+	producer              *kafka.Producer
 	grpcServer            *grpc.Server
 	grpcAddr              string
 	grpcHealth            *health.Server
@@ -135,7 +138,24 @@ func New(ctx context.Context, cfg *config.Config) (*Container, error) {
 
 	createUsecase := createuc.New(repo, txManager, metrics, logger)
 	getUsecase := getuc.New(repo)
-	finishUsecase := finishuc.New(repo, txManager, metrics, logger)
+	producer, err := kafka.NewProducer(cfg.BrokerBrokers, cfg.BrokerTimeout)
+	if err != nil {
+		push.Close()
+		pool.Close()
+		_ = unregister()
+		_ = otelShutdown(ctx)
+		return nil, err
+	}
+	publisher, err := tripevents.New(producer, cfg.TripEventsTopic, logger)
+	if err != nil {
+		producer.Close()
+		push.Close()
+		pool.Close()
+		_ = unregister()
+		_ = otelShutdown(ctx)
+		return nil, err
+	}
+	finishUsecase := finishuc.New(repo, txManager, metrics, logger).WithCompleted(publisher.Completed)
 
 	createHandler := createhttp.New(createUsecase, logger)
 	getHandler := gethttp.New(getUsecase, logger)
@@ -180,7 +200,7 @@ func New(ctx context.Context, cfg *config.Config) (*Container, error) {
 	rpcHealth.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(rpcServer, rpcHealth)
 	reflection.Register(rpcServer)
-	return &Container{grpcServer: rpcServer, grpcAddr: cfg.GRPCAddr, grpcHealth: rpcHealth,
+	return &Container{producer: producer, grpcServer: rpcServer, grpcAddr: cfg.GRPCAddr, grpcHealth: rpcHealth,
 		httpServer:   httpServer,
 		pool:         pool,
 		otelShutdown: otelShutdown,
@@ -235,6 +255,7 @@ func (c *Container) Shutdown(ctx context.Context) error {
 	if stopErr := c.positions.Stop(ctx); stopErr != nil {
 		err = errors.Join(err, stopErr)
 	}
+	c.producer.Close()
 	c.push.Close()
 	if unregisterErr := c.unregisterPoolMetrics(); unregisterErr != nil {
 		err = errors.Join(err, unregisterErr)
