@@ -37,6 +37,7 @@ import (
 	"github.com/Godofdeath-dev/avitoLabs/internal/infra/postgres"
 	"github.com/Godofdeath-dev/avitoLabs/internal/infra/postgres/transaction"
 	"github.com/Godofdeath-dev/avitoLabs/internal/infra/telemetry"
+	"github.com/Godofdeath-dev/avitoLabs/internal/model"
 	triprepo "github.com/Godofdeath-dev/avitoLabs/internal/repository/trip"
 	createuc "github.com/Godofdeath-dev/avitoLabs/internal/usecase/trip/create"
 	finishuc "github.com/Godofdeath-dev/avitoLabs/internal/usecase/trip/finish"
@@ -55,7 +56,7 @@ type Container struct {
 	otelShutdown          func(context.Context) error
 	logger                *slog.Logger
 	positions             *positions.Pool
-	push                  *pushgateway.Gateway
+	push                  interface{ Close() }
 	unregisterPoolMetrics func() error
 }
 
@@ -99,7 +100,15 @@ func New(ctx context.Context, cfg *config.Config) (*Container, error) {
 		return nil, err
 	}
 	tracer := otel.Tracer(serviceName)
-	push, err := pushgateway.New(cfg.PushHTTPURL, cfg.PushRequestTimeout, tracer)
+	var push interface {
+		RequestPosition(context.Context, model.StaleTrip) error
+		Close()
+	}
+	if cfg.PushTransport == "http" {
+		push, err = pushgateway.New(cfg.PushHTTPURL, cfg.PushRequestTimeout, tracer)
+	} else {
+		push, err = pushgateway.NewGRPC(cfg.PushGRPCAddr, cfg.PushRequestTimeout, tracer)
+	}
 	if err != nil {
 		pool.Close()
 		_ = otelShutdown(ctx)

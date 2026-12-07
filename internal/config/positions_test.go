@@ -10,6 +10,7 @@ import (
 )
 
 func TestPositionsConfiguration(t *testing.T) {
+	t.Setenv("PUSH_TRANSPORT", "http")
 	t.Setenv("HTTP_ADDR", ":8080")
 	t.Setenv("DATABASE_URL", "postgres://localhost/test")
 	t.Setenv("PUSH_HTTP_URL", "http://localhost:8090")

@@ -29,6 +29,14 @@ func (c *Config) loadPositions() error {
 	}
 	c.PositionWorkers = int(workers)
 	c.PositionQueueSize = int(queueSize)
-	c.PushHTTPURL, err = getEnvRequired("PUSH_HTTP_URL")
+	c.PushTransport = getEnvOrDefault("PUSH_TRANSPORT", "grpc")
+	switch c.PushTransport {
+	case "grpc":
+		c.PushGRPCAddr, err = getEnvRequired("PUSH_GRPC_ADDR")
+	case "http":
+		c.PushHTTPURL, err = getEnvRequired("PUSH_HTTP_URL")
+	default:
+		return fmt.Errorf("PUSH_TRANSPORT must be grpc or http")
+	}
 	return err
 }

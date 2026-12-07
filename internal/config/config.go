@@ -8,6 +8,8 @@ import (
 )
 
 type Config struct {
+	PushTransport         string
+	PushGRPCAddr          string
 	GRPCAddr              string
 	HTTPAddr              string
 	ServiceName           string
