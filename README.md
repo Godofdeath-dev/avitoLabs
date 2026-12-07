@@ -1,8 +1,8 @@
-# TripGo — лабораторные работы 1–3
+# TripGo - лабораторные работы 1-4
 
 Сервис создаёт и завершает поездки, сохраняет координаты и возвращает маршрут.
 В фоне запрашивает координаты у устройств через Push Service. Контракт находится
-в `contracts/openapi/trip-service.openapi.yaml`. Лабораторные 4–5 пока не реализованы.
+в `contracts/openapi/trip-service.openapi.yaml`. Есть gRPC API, события и команды Kafka.
 
 ## Запуск
 
@@ -17,7 +17,7 @@ make migrate
 make run
 ```
 
-`environment.toml` включает PostgreSQL, observability и Push Service для лабораторной 3.
+`environment.toml` включает PostgreSQL, observability, Push Service и Kafka для лабораторной 4.
 `tripgoctl` создаёт локальный `.env`; адреса UI берите из `tripgoctl connect`.
 `.env` и `.tripgo/` не коммитятся. Переменные с примерами перечислены в `.env.example`.
 Без tripgoctl скопируйте `.env.example` в `.env` и укажите свои адреса.
@@ -36,7 +36,7 @@ go run ./cmd/trip-service
 
 ## Конфигурация
 
-Обязательны `HTTP_ADDR`, `DATABASE_URL` и `PUSH_HTTP_URL`. Остальные настройки имеют значения
+Обязательны `HTTP_ADDR`, `DATABASE_URL` и `PUSH_GRPC_ADDR` (при `PUSH_TRANSPORT=http` вместо него нужен `PUSH_HTTP_URL`). Остальные настройки имеют значения
 по умолчанию из `.env.example`: уровень логов, бюджет остановки, размеры пула,
 таймауты соединения/запросов БД и чтения/записи HTTP. Нулевые и отрицательные
 таймауты, некорректные размеры пула отклоняются при старте.
@@ -130,7 +130,7 @@ JSON-логе и откройте этот трейс в Jaeger. В Grafana ис
 | POSITION_STALE_AFTER | 60s | Возраст координаты, после которого нужен опрос |
 | POSITION_WORKERS | 4 | Число постоянно работающих воркеров |
 | POSITION_QUEUE_SIZE | 100 | Ёмкость канала задач |
-| PUSH_HTTP_URL | обязательна, из .env | Базовый URL Push Service |
+| PUSH_HTTP_URL | из .env, для HTTP-режима | Базовый URL Push Service |
 | PUSH_REQUEST_TIMEOUT | 1s | Таймаут обработки задачи и HTTP-клиента |
 | SHUTDOWN_TIMEOUT | 10s | Общий бюджет остановки всего сервиса |
 
@@ -261,3 +261,5 @@ WatchTripPositions получает новые точки после commit, в�
 Интеграционный тест брокера требует DATABASE_URL и BROKER_BROKERS из .env;
 создаёт свои топики и удаляет только свои данные. Проверяет команду, дубль,
 битое сообщение в DLQ и следующую команду.
+
+Результаты проверок ЛБ4 и скриншот: [docs/lab4/verification.md](docs/lab4/verification.md).
