@@ -2,13 +2,15 @@ package transport
 
 import (
 	"errors"
-	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
-	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/trip/v1"
+	"time"
+
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
-	"time"
+
+	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
+	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/trip/v1"
 )
 
 func Error(err error) error {
@@ -29,6 +31,7 @@ func Error(err error) error {
 		return status.Error(codes.Internal, "internal error")
 	}
 }
+
 func ID(s string) (uuid.UUID, error) {
 	id, err := uuid.Parse(s)
 	if err != nil || id == uuid.Nil {
@@ -36,18 +39,21 @@ func ID(s string) (uuid.UUID, error) {
 	}
 	return id, nil
 }
+
 func Coordinates(c *pb.Coordinates) (trip.Coordinates, error) {
 	if c == nil {
 		return trip.Coordinates{}, status.Error(codes.InvalidArgument, "coordinates required")
 	}
 	return trip.Coordinates{Latitude: c.Latitude, Longitude: c.Longitude}, nil
 }
+
 func Timestamp(t time.Time) *timestamppb.Timestamp {
 	if t.IsZero() {
 		return nil
 	}
 	return timestamppb.New(t)
 }
+
 func Trip(t *trip.Trip) *pb.Trip {
 	if t == nil {
 		return nil
@@ -67,6 +73,7 @@ func Trip(t *trip.Trip) *pb.Trip {
 	}
 	return result
 }
+
 func Position(p *trip.Position) *pb.Position {
 	if p == nil {
 		return nil

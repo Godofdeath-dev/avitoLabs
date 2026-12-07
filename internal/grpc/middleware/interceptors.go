@@ -3,6 +3,10 @@ package middleware
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"runtime/debug"
+	"time"
+
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -13,9 +17,6 @@ import (
 	grpcCodes "google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
-	"log/slog"
-	"runtime/debug"
-	"time"
 )
 
 func Unary(logger *slog.Logger) (grpc.UnaryServerInterceptor, error) {
@@ -50,5 +51,24 @@ func Unary(logger *slog.Logger) (grpc.UnaryServerInterceptor, error) {
 			logger.InfoContext(ctx, "gRPC request", "method", info.FullMethod, "code", code.String())
 		}()
 		return next(ctx, req)
+	}, nil
+}
+
+type contextStream struct {
+	grpc.ServerStream
+	ctx context.Context
+}
+
+func (s *contextStream) Context() context.Context { return s.ctx }
+func Stream(logger *slog.Logger) (grpc.StreamServerInterceptor, error) {
+	unary, err := Unary(logger)
+	if err != nil {
+		return nil, err
+	}
+	return func(srv any, s grpc.ServerStream, info *grpc.StreamServerInfo, next grpc.StreamHandler) error {
+		_, err := unary(s.Context(), nil, &grpc.UnaryServerInfo{Server: srv, FullMethod: info.FullMethod}, func(ctx context.Context, _ any) (any, error) {
+			return nil, next(srv, &contextStream{ServerStream: s, ctx: ctx})
+		})
+		return err
 	}, nil
 }

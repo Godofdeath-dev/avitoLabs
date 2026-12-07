@@ -2,10 +2,12 @@ package get
 
 import (
 	"context"
+
+	"github.com/google/uuid"
+
 	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
 	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/trip/v1"
 	"github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/transport"
-	"github.com/google/uuid"
 )
 
 //go:generate go tool mockgen -source handler.go -destination mocks_test.go -package get_test

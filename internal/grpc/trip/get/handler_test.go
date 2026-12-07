@@ -3,15 +3,17 @@ package get_test
 import (
 	"context"
 	"errors"
-	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
-	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/trip/v1"
-	"github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/get"
+	"testing"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"testing"
+
+	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
+	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/trip/v1"
+	"github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/get"
 )
 
 func TestHandler(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 )
 
 type Usecase struct {
+	saved   func(*trip.Position)
 	repo    tripRepository
 	tx      txManager
 	pending canceller
@@ -19,6 +20,8 @@ type Usecase struct {
 func New(repo tripRepository, tx txManager, pending canceller, m metrics, c clock) *Usecase {
 	return &Usecase{repo: repo, tx: tx, pending: pending, metrics: m, clock: c}
 }
+
+func (u *Usecase) WithSaved(fn func(*trip.Position)) *Usecase { u.saved = fn; return u }
 
 func (u *Usecase) Execute(ctx context.Context, in model.SavePositionInput) (*trip.Position, error) {
 	p, err := trip.NewPosition(in.TripID, in.Coordinates, in.RecordedAt, u.clock.Now())
@@ -48,5 +51,8 @@ func (u *Usecase) Execute(ctx context.Context, in model.SavePositionInput) (*tri
 	// Отменяем опрос только после успешного commit.
 	u.pending.Cancel(in.TripID)
 	u.metrics.PositionSaved(ctx)
+	if u.saved != nil {
+		u.saved(p)
+	}
 	return p, nil
 }

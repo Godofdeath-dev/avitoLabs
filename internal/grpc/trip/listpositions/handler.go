@@ -2,12 +2,14 @@ package listpositions
 
 import (
 	"context"
-	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
-	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/trip/v1"
-	"github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/transport"
+
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
+	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/trip/v1"
+	"github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/transport"
 )
 
 //go:generate go tool mockgen -source handler.go -destination mocks_test.go -package listpositions_test

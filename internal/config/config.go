@@ -9,24 +9,25 @@ import (
 )
 
 type Config struct {
-	TripCommandsTopic     string
-	TripCommandsDLQTopic  string
-	ConsumerGroup         string
-	ConsumerWorkers       int
-	BrokerBrokers         []string
-	BrokerTimeout         time.Duration
-	TripEventsTopic       string
-	PushTransport         string
-	PushGRPCAddr          string
-	GRPCAddr              string
-	HTTPAddr              string
-	ServiceName           string
-	HTTPReadHeaderTimeout time.Duration
-	HTTPReadTimeout       time.Duration
-	HTTPWriteTimeout      time.Duration
-	HTTPIdleTimeout       time.Duration
-	LogLevel              string
-	ShutdownTimeout       time.Duration
+	PositionSubscriberBuffer int
+	TripCommandsTopic        string
+	TripCommandsDLQTopic     string
+	ConsumerGroup            string
+	ConsumerWorkers          int
+	BrokerBrokers            []string
+	BrokerTimeout            time.Duration
+	TripEventsTopic          string
+	PushTransport            string
+	PushGRPCAddr             string
+	GRPCAddr                 string
+	HTTPAddr                 string
+	ServiceName              string
+	HTTPReadHeaderTimeout    time.Duration
+	HTTPReadTimeout          time.Duration
+	HTTPWriteTimeout         time.Duration
+	HTTPIdleTimeout          time.Duration
+	LogLevel                 string
+	ShutdownTimeout          time.Duration
 
 	PositionCheckInterval   time.Duration
 	PositionStaleAfter      time.Duration
@@ -44,11 +45,19 @@ type Config struct {
 
 func Load() (*Config, error) {
 	cfg := &Config{}
+	buffer, err := getInt32OrDefault("POSITION_SUBSCRIBER_BUFFER", 16)
+	if err != nil {
+		return nil, err
+	}
+	if buffer < 1 {
+		return nil, fmt.Errorf("POSITION_SUBSCRIBER_BUFFER must be positive")
+	}
+	cfg.PositionSubscriberBuffer = int(buffer)
 	cfg.GRPCAddr = getEnvOrDefault("GRPC_ADDR", ":9091")
 	cfg.ServiceName = getEnvOrDefault("OTEL_SERVICE_NAME", "trip-service")
 
 	// Обязательные переменные (без них сервис не стартует)
-	var err error
+
 	cfg.HTTPAddr, err = getEnvRequired("HTTP_ADDR")
 	if err != nil {
 		return nil, err

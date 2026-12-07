@@ -4,18 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/trip/v1"
-	grpcmiddleware "github.com/Godofdeath-dev/avitoLabs/internal/grpc/middleware"
-	grpctrip "github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip"
-	grpcaddposition "github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/addposition"
-	grpccreate "github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/create"
-	grpcfinish "github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/finish"
-	grpcget "github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/get"
-	grpclistpositions "github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/listpositions"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/health"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
-	"google.golang.org/grpc/reflection"
 	"log/slog"
 	"net"
 	"net/http"
@@ -24,11 +12,25 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jonboulle/clockwork"
 	"go.opentelemetry.io/otel"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/reflection"
 
 	"github.com/Godofdeath-dev/avitoLabs/internal/config"
 	"github.com/Godofdeath-dev/avitoLabs/internal/consumer/tripcommands"
+	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
 	pushgateway "github.com/Godofdeath-dev/avitoLabs/internal/gateway/push"
 	"github.com/Godofdeath-dev/avitoLabs/internal/gateway/tripevents"
+	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/trip/v1"
+	grpcmiddleware "github.com/Godofdeath-dev/avitoLabs/internal/grpc/middleware"
+	grpctrip "github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip"
+	grpcaddposition "github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/addposition"
+	grpccreate "github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/create"
+	grpcfinish "github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/finish"
+	grpcget "github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/get"
+	grpclistpositions "github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/listpositions"
+	"github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/watchpositions"
 	httphealth "github.com/Godofdeath-dev/avitoLabs/internal/http/health"
 	"github.com/Godofdeath-dev/avitoLabs/internal/http/middleware"
 	createhttp "github.com/Godofdeath-dev/avitoLabs/internal/http/trip/create"
@@ -47,10 +49,12 @@ import (
 	getuc "github.com/Godofdeath-dev/avitoLabs/internal/usecase/trip/get"
 	listpositionsuc "github.com/Godofdeath-dev/avitoLabs/internal/usecase/trip/positions/list"
 	savepositionuc "github.com/Godofdeath-dev/avitoLabs/internal/usecase/trip/positions/save"
+	"github.com/Godofdeath-dev/avitoLabs/internal/usecase/trip/positions/watch"
 	"github.com/Godofdeath-dev/avitoLabs/internal/worker/positions"
 )
 
 type Container struct {
+	hub                   *watch.Hub
 	consumer              *kafka.Consumer
 	producer              *kafka.Producer
 	grpcServer            *grpc.Server
@@ -133,7 +137,8 @@ func New(ctx context.Context, cfg *config.Config) (*Container, error) {
 		_ = otelShutdown(ctx)
 		return nil, err
 	}
-	savePositionUsecase := savepositionuc.New(repo, txManager, positionPool, positionMetrics, clockwork.NewRealClock())
+	hub := watch.New(cfg.PositionSubscriberBuffer)
+	savePositionUsecase := savepositionuc.New(repo, txManager, positionPool, positionMetrics, clockwork.NewRealClock()).WithSaved(hub.Publish)
 	savePositionHandler := savepositionhttp.New(savePositionUsecase, logger)
 	listPositionsUsecase := listpositionsuc.New(repo)
 	listPositionsHandler := listpositionshttp.New(listPositionsUsecase, logger)
@@ -157,7 +162,7 @@ func New(ctx context.Context, cfg *config.Config) (*Container, error) {
 		_ = otelShutdown(ctx)
 		return nil, err
 	}
-	finishUsecase := finishuc.New(repo, txManager, metrics, logger).WithCompleted(publisher.Completed)
+	finishUsecase := finishuc.New(repo, txManager, metrics, logger).WithCompleted(func(ctx context.Context, item *trip.Trip) { hub.Finish(item.ID); publisher.Completed(ctx, item) })
 
 	createHandler := createhttp.New(createUsecase, logger)
 	getHandler := gethttp.New(getUsecase, logger)
@@ -196,8 +201,17 @@ func New(ctx context.Context, cfg *config.Config) (*Container, error) {
 		_ = otelShutdown(ctx)
 		return nil, err
 	}
-	rpcServer := grpc.NewServer(grpc.UnaryInterceptor(interceptor))
-	pb.RegisterTripServiceServer(rpcServer, &grpctrip.Server{CreateTripHandler: grpccreate.New(createUsecase), GetTripHandler: grpcget.New(getUsecase), FinishTripHandler: grpcfinish.New(finishUsecase), AddPositionHandler: grpcaddposition.New(savePositionUsecase), ListPositionsHandler: grpclistpositions.New(listPositionsUsecase)})
+	streamInterceptor, err := grpcmiddleware.Stream(logger)
+	if err != nil {
+		producer.Close()
+		push.Close()
+		pool.Close()
+		_ = unregister()
+		_ = otelShutdown(ctx)
+		return nil, err
+	}
+	rpcServer := grpc.NewServer(grpc.UnaryInterceptor(interceptor), grpc.StreamInterceptor(streamInterceptor))
+	pb.RegisterTripServiceServer(rpcServer, &grpctrip.Server{WatchHandler: watchpositions.New(getUsecase, hub), CreateTripHandler: grpccreate.New(createUsecase), GetTripHandler: grpcget.New(getUsecase), FinishTripHandler: grpcfinish.New(finishUsecase), AddPositionHandler: grpcaddposition.New(savePositionUsecase), ListPositionsHandler: grpclistpositions.New(listPositionsUsecase)})
 	rpcHealth := health.NewServer()
 	rpcHealth.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(rpcServer, rpcHealth)
@@ -220,7 +234,8 @@ func New(ctx context.Context, cfg *config.Config) (*Container, error) {
 		_ = otelShutdown(ctx)
 		return nil, err
 	}
-	return &Container{consumer: consumer, producer: producer, grpcServer: rpcServer, grpcAddr: cfg.GRPCAddr, grpcHealth: rpcHealth,
+	return &Container{
+		hub: hub, consumer: consumer, producer: producer, grpcServer: rpcServer, grpcAddr: cfg.GRPCAddr, grpcHealth: rpcHealth,
 		httpServer:   httpServer,
 		pool:         pool,
 		otelShutdown: otelShutdown,
@@ -253,7 +268,6 @@ func (c *Container) Start(ctx context.Context) <-chan error {
 		if err := c.httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
-
 	}()
 	return errCh
 }
@@ -261,6 +275,7 @@ func (c *Container) Start(ctx context.Context) <-chan error {
 func (c *Container) Shutdown(ctx context.Context) error {
 	var err error
 	c.grpcHealth.Shutdown()
+	c.hub.Close()
 	rpcDone := make(chan struct{})
 	go func() { c.grpcServer.GracefulStop(); close(rpcDone) }()
 	if shutdownErr := c.httpServer.Shutdown(ctx); shutdownErr != nil {

@@ -2,12 +2,14 @@ package addposition
 
 import (
 	"context"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
 	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/trip/v1"
 	"github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/transport"
 	"github.com/Godofdeath-dev/avitoLabs/internal/model"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 //go:generate go tool mockgen -source handler.go -destination mocks_test.go -package addposition_test

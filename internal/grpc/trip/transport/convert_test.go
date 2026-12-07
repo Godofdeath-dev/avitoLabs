@@ -1,11 +1,13 @@
 package transport_test
 
 import (
-	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
-	"github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/transport"
-	"github.com/stretchr/testify/require"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
+	"github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/transport"
 )
 
 func TestAbsentValues(t *testing.T) {

@@ -3,16 +3,18 @@ package addposition_test
 import (
 	"context"
 	"errors"
-	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
-	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/trip/v1"
-	"github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/addposition"
+	"testing"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
-	"testing"
+
+	"github.com/Godofdeath-dev/avitoLabs/internal/domain/trip"
+	pb "github.com/Godofdeath-dev/avitoLabs/internal/generated/trip/v1"
+	"github.com/Godofdeath-dev/avitoLabs/internal/grpc/trip/addposition"
 )
 
 func TestHandler(t *testing.T) {
