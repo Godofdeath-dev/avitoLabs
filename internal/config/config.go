@@ -8,6 +8,7 @@ import (
 )
 
 type Config struct {
+	GRPCAddr              string
 	HTTPAddr              string
 	ServiceName           string
 	HTTPReadHeaderTimeout time.Duration
@@ -33,6 +34,7 @@ type Config struct {
 
 func Load() (*Config, error) {
 	cfg := &Config{}
+	cfg.GRPCAddr = getEnvOrDefault("GRPC_ADDR", ":9091")
 	cfg.ServiceName = getEnvOrDefault("OTEL_SERVICE_NAME", "trip-service")
 
 	// Обязательные переменные (без них сервис не стартует)
