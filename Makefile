@@ -3,6 +3,7 @@
 .PHONY: generate run migrate test test-integration lint
 
 generate:
+	protoc --plugin=protoc-gen-go="$(shell go tool -n protoc-gen-go)" --plugin=protoc-gen-go-grpc="$(shell go tool -n protoc-gen-go-grpc)" --go_out=internal/generated --go_opt=paths=source_relative --go-grpc_out=internal/generated --go-grpc_opt=paths=source_relative -I contracts/proto contracts/proto/trip/v1/trip_service.proto contracts/proto/push/v1/push.proto
 	go tool oapi-codegen -generate types,chi-server,spec -package api -o internal/generated/api.gen.go contracts/openapi/trip-service.openapi.yaml
 	go generate ./...
 
