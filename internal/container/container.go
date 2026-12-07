@@ -26,6 +26,7 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"github.com/Godofdeath-dev/avitoLabs/internal/config"
+	"github.com/Godofdeath-dev/avitoLabs/internal/consumer/tripcommands"
 	pushgateway "github.com/Godofdeath-dev/avitoLabs/internal/gateway/push"
 	"github.com/Godofdeath-dev/avitoLabs/internal/gateway/tripevents"
 	httphealth "github.com/Godofdeath-dev/avitoLabs/internal/http/health"
@@ -50,6 +51,7 @@ import (
 )
 
 type Container struct {
+	consumer              *kafka.Consumer
 	producer              *kafka.Producer
 	grpcServer            *grpc.Server
 	grpcAddr              string
@@ -136,7 +138,7 @@ func New(ctx context.Context, cfg *config.Config) (*Container, error) {
 	listPositionsUsecase := listpositionsuc.New(repo)
 	listPositionsHandler := listpositionshttp.New(listPositionsUsecase, logger)
 
-	createUsecase := createuc.New(repo, txManager, metrics, logger)
+	createUsecase := createuc.New(repo, txManager, metrics, logger).WithCommands(repo)
 	getUsecase := getuc.New(repo)
 	producer, err := kafka.NewProducer(cfg.BrokerBrokers, cfg.BrokerTimeout)
 	if err != nil {
@@ -200,7 +202,25 @@ func New(ctx context.Context, cfg *config.Config) (*Container, error) {
 	rpcHealth.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(rpcServer, rpcHealth)
 	reflection.Register(rpcServer)
-	return &Container{producer: producer, grpcServer: rpcServer, grpcAddr: cfg.GRPCAddr, grpcHealth: rpcHealth,
+	processor, err := tripcommands.NewProcessor(tripcommands.New(createUsecase), producer, cfg.TripCommandsDLQTopic, logger)
+	if err != nil {
+		producer.Close()
+		push.Close()
+		pool.Close()
+		_ = unregister()
+		_ = otelShutdown(ctx)
+		return nil, err
+	}
+	consumer, err := kafka.NewConsumer(cfg.BrokerBrokers, cfg.TripCommandsTopic, cfg.ConsumerGroup, cfg.ConsumerWorkers, cfg.BrokerTimeout, processor.Process, logger)
+	if err != nil {
+		producer.Close()
+		push.Close()
+		pool.Close()
+		_ = unregister()
+		_ = otelShutdown(ctx)
+		return nil, err
+	}
+	return &Container{consumer: consumer, producer: producer, grpcServer: rpcServer, grpcAddr: cfg.GRPCAddr, grpcHealth: rpcHealth,
 		httpServer:   httpServer,
 		pool:         pool,
 		otelShutdown: otelShutdown,
@@ -215,6 +235,7 @@ func (c *Container) Logger() *slog.Logger {
 
 func (c *Container) Start(ctx context.Context) <-chan error {
 	c.positions.Start(ctx)
+	c.consumer.Start(ctx)
 	errCh := make(chan error, 2)
 	go func() {
 		listener, err := net.Listen("tcp", c.grpcAddr)
@@ -251,6 +272,9 @@ func (c *Container) Shutdown(ctx context.Context) error {
 	case <-ctx.Done():
 		c.grpcServer.Stop()
 		err = errors.Join(err, ctx.Err())
+	}
+	if stopErr := c.consumer.Stop(ctx); stopErr != nil {
+		err = errors.Join(err, stopErr)
 	}
 	if stopErr := c.positions.Stop(ctx); stopErr != nil {
 		err = errors.Join(err, stopErr)

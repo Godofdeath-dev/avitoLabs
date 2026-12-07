@@ -9,6 +9,10 @@ import (
 )
 
 type Config struct {
+	TripCommandsTopic     string
+	TripCommandsDLQTopic  string
+	ConsumerGroup         string
+	ConsumerWorkers       int
 	BrokerBrokers         []string
 	BrokerTimeout         time.Duration
 	TripEventsTopic       string
@@ -118,6 +122,17 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	cfg.BrokerBrokers = strings.Split(getEnvOrDefault("BROKER_BROKERS", "localhost:9092"), ",")
+	cfg.TripCommandsTopic = getEnvOrDefault("TRIP_COMMANDS_TOPIC", "trip.commands.v1")
+	cfg.TripCommandsDLQTopic = getEnvOrDefault("TRIP_COMMANDS_DLQ_TOPIC", "trip.commands.v1.dlq")
+	cfg.ConsumerGroup = getEnvOrDefault("CONSUMER_GROUP", "trip-service")
+	workers, err := getInt32OrDefault("CONSUMER_WORKERS", 4)
+	if err != nil {
+		return nil, err
+	}
+	if workers < 1 {
+		return nil, fmt.Errorf("CONSUMER_WORKERS must be positive")
+	}
+	cfg.ConsumerWorkers = int(workers)
 	cfg.TripEventsTopic = getEnvOrDefault("TRIP_EVENTS_TOPIC", "trip.events.v1")
 	cfg.BrokerTimeout, err = getDurationOrDefault("BROKER_TIMEOUT", time.Second*3)
 	if err != nil {
